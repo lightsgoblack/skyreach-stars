@@ -44,7 +44,7 @@ jobs:
           TAG: ${{ inputs.tag }}
       - name: Publish release
         run: |
-          gh release create "$TAG" out/* --title "Star tiles $TAG" \
+          gh release create "$TAG" --latest out/* --title "Star tiles $TAG" \
             --notes "ATLAS-REFCAT2 (Tonry et al. 2018, ApJ 867, 105; MAST DOI 10.17909/t9-2p3r-7651), CC BY 4.0. V 16 to 20, SKF1 band files. See README."
         env:
           GH_TOKEN: ${{ github.token }}
