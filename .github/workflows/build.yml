@@ -1,0 +1,52 @@
+name: Build star tiles
+# Rebuilds the faint star tiles from ATLAS-REFCAT2 at MAST (CC BY 4.0) and publishes them as a release.
+# scripts/build_faint_stars.py is a copy of the one in the Skyreach repository; keep them in step.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, e.g. v1 (the manifest version is the number after v)
+        required: true
+        default: v1
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make room
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/boost
+          df -h /
+      - name: Tools
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q lbzip2
+          pip install --quiet numpy
+      - name: Stream the five magnitude slices
+        run: |
+          set -o pipefail
+          B=https://archive.stsci.edu/hlsps/atlas-refcat2/orig
+          for s in 00-m-16 16-m-17 17-m-18 18-m-19 19-m-20; do
+            echo "::group::$s"
+            curl -sf --retry 5 -A 'Skyreach star tiles build (github.com/lightsgoblack/skyreach-stars)' \
+              $B/hlsp_atlas-refcat2_atlas_ccd_${s}_multi_v1_cat.tbz \
+              | lbzip2 -d | python3 -I scripts/build_faint_stars.py bin --work work/$s 2>&1 | tail -3
+            echo "::endgroup::"
+            df -h / | tail -1
+          done
+      - name: Encode bands
+        run: |
+          python3 -I scripts/build_faint_stars.py encode --work work --out out --version "${TAG#v}"
+          rm -rf work
+          ls -la out
+        env:
+          TAG: ${{ inputs.tag }}
+      - name: Publish release
+        run: |
+          gh release create "$TAG" out/* --title "Star tiles $TAG" \
+            --notes "ATLAS-REFCAT2 (Tonry et al. 2018, ApJ 867, 105; MAST DOI 10.17909/t9-2p3r-7651), CC BY 4.0. V 16 to 20, SKF1 band files. See README."
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
