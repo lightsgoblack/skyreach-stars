@@ -1,0 +1,42 @@
+name: Build deep star layers (V 11 to 16)
+# Skyreach's plate-solving (V 11 to 14) and chart (V 14 to 16) deep star layers in the DeepStarIndex "SKD2"
+# format, from ATLAS-REFCAT2 at MAST (CC BY 4.0), published as a release. The app bundles DeepStars/ and gets
+# DeepStars16/ as On-Demand Resources, so the Mac build downloads this release before building.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag
+        required: true
+        default: deep-v1
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: sudo apt-get update -q && sudo apt-get install -y -q lbzip2 python3-numpy
+      - name: Stream the three brightest magnitude slices
+        run: |
+          set -o pipefail
+          B=https://archive.stsci.edu/hlsps/atlas-refcat2/orig
+          for s in 00-m-16 16-m-17 17-m-18; do
+            curl -sf --retry 5 -A 'Skyreach star tiles build (github.com/lightsgoblack/skyreach-stars)' \
+              $B/hlsp_atlas-refcat2_atlas_ccd_${s}_multi_v1_cat.tbz \
+              | lbzip2 -d | /usr/bin/python3 -I scripts/build_faint_stars.py bin --work work/$s --vmin 11 --vmax 16 2>&1 | tail -1
+          done
+      - name: Encode
+        run: |
+          mkdir -p out/fixtures
+          /usr/bin/python3 -I scripts/build_faint_stars.py deep --work work --out out --fixtures out/fixtures
+          cd out && tar -cf DeepStars.tar DeepStars && tar -cf DeepStars16.tar DeepStars16 && ls -la
+      - name: Publish release
+        run: |
+          gh release create "$TAG" out/DeepStars.tar out/DeepStars16.tar out/deep_stars.json out/fixtures/deep_stars_sample.json \
+            --title "Deep star layers $TAG" --notes "V 11 to 16 from ATLAS-REFCAT2 (Tonry et al. 2018), CC BY 4.0, SKD2 format for DeepStarIndex."
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
